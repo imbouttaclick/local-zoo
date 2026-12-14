@@ -11,6 +11,12 @@ final class Card extends Model
 {
     protected $table = 'cards';
     protected $fillable = ['column_id', 'assignee_id', 'title', 'description', 'position', 'due_date'];
+    protected $casts = [
+        'id'          => 'integer',
+        'column_id'   => 'integer',
+        'assignee_id' => 'integer',
+        'position'    => 'integer',
+    ];
 
     public function column(): BelongsTo
     {

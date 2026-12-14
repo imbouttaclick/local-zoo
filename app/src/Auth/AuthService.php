@@ -46,8 +46,8 @@ final class AuthService
     {
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_regenerate_id(true);
-            $_SESSION[self::SESSION_USER_KEY] = (int) $user->id;
         }
+        $_SESSION[self::SESSION_USER_KEY] = (int) $user->id;
         self::$cachedUser = $user;
     }
 
@@ -83,5 +83,10 @@ final class AuthService
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_destroy();
         }
+    }
+
+    public static function reset(): void
+    {
+        self::$cachedUser = null;
     }
 }

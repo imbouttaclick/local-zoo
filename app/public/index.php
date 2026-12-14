@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use App\Controllers\BoardController;
-use App\Controllers\FrontendController;
 use App\Database;
 use App\Log;
 use App\Routing\Router;
+use App\Routing\Routes;
 use App\Session\DatabaseSessionHandler;
 
 ob_start();
@@ -35,20 +34,16 @@ register_shutdown_function(function () use ($rawRequestBody): void {
 Database::boot();
 session_set_save_handler(new DatabaseSessionHandler(3600), true);
 if (session_status() === PHP_SESSION_NONE) {
+    session_set_cookie_params([
+        'lifetime' => 3600,
+        'path'     => '/',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
 }
 
-$router = new Router();
-$router
-    ->get('/', [BoardController::class, 'index'])
-    ->post('/cards/create', [BoardController::class, 'createCard'])
-    ->post('/cards/move', [BoardController::class, 'moveCard'])
-    ->get('/login', [FrontendController::class, 'showLogin'])
-    ->post('/login', [FrontendController::class, 'login'])
-    ->get('/register', [FrontendController::class, 'showRegister'])
-    ->post('/register', [FrontendController::class, 'register'])
-    ->post('/logout', [FrontendController::class, 'logout'])
-    ->get('/logout', [FrontendController::class, 'logout']);
+$router = Routes::register(new Router());
 
 $router->dispatch(
     $_SERVER['REQUEST_METHOD'] ?? 'GET',

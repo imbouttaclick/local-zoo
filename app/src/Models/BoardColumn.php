@@ -12,6 +12,11 @@ final class BoardColumn extends Model
 {
     protected $table = 'columns';
     protected $fillable = ['board_id', 'title', 'position'];
+    protected $casts = [
+        'id'       => 'integer',
+        'board_id' => 'integer',
+        'position' => 'integer',
+    ];
 
     public function board(): BelongsTo
     {

@@ -417,7 +417,14 @@ php-fpm пишет в bind mount (`app/vendor` и т.п.), на хосте со�
 ## Структура
 
 ```
-app/            — код приложения (PSR-4 автозагрузка App\ → src/)
+app/            — бэкенд приложения (PSR-4: App\ → src/, Tests\ → tests/)
+  config/       — конфиги окружений (default.php, local.php, prod.php) с шифрованными секретами (в т.ч. БД)
+  migrations/   — миграции БД (users, boards, columns, cards, sessions)
+  public/       — точка входа (index.php), health.php, metrics.php, demo/
+  src/          — модели Eloquent, контроллеры (HTML + REST API), Request/Response/Validator, Router, AuthService, DatabaseSessionHandler, Cron\Scheduler, Config, Crypto, Log, Metrics
+  tests/        — PHPUnit unit- и feature-тесты
+  views/        — серверные HTML-шаблоны (fallback)
+frontend/       — SPA на Vite, React, TypeScript, React Router, Tailwind CSS, Steiger (FSD), oxlint и Prettier
 docker/nginx/   — Dockerfile + конфиг nginx
 docker/php/     — Dockerfile + php.ini + пул php-fpm (www.conf)
 docker/postgres/— Dockerfile + postgresql.conf + init-скрипты
@@ -458,9 +465,94 @@ docker/graylog/ — init-скрипт настройки Graylog через API
    ```bash
    docker compose -f compose.yaml -f compose.monitoring.yaml up -d
    ```
-2. Открыть `http://127.0.0`, создать несколько карточек и отправить пустую форму (вызовет ошибку валидации `422`).
+2. Открыть `http://127.0.0.1:8080/`, создать несколько карточек и отправить пустую форму (вызовет ошибку валидации `422`).
 3. Проверить экспорт метрик изнутри сети Docker:
    ```bash
    docker compose exec nginx curl -s http://localhost:8081/metrics.php | grep trello_
    ```
-4. Открыть Grafana (`http://127.0.0`, дашборд **Обзор сервиса**) и Prometheus (`http://127.0.0`) для просмотра графиков и статуса алертов.
+4. Открыть Grafana (`http://127.0.0.1:3000/`, дашборд **Обзор сервиса**) и Prometheus (`http://127.0.0.1:9090/`) для просмотра графиков и статуса алертов.
+
+## Веб-приложение «Trello» (Бэкенд API, тесты и Фронтенд SPA)
+
+### Конфигурация, БД, сессии и cron
+- **Шифрованные конфиги (`App\Config`, `App\Crypto`):** чувствительные параметры (в том числе `db.password` и `app.api_secret` в `app/config/local.php` и `app/config/prod.php`) хранятся в формате `enc:<base64(iv + ciphertext)>` (AES-256-CBC по ключу `APP_KEY` из `.env`) и прозрачно расшифровываются при чтении. Утилиты шифрования/дешифрования:
+  ```bash
+  docker compose exec -u www-data php php encrypt.php "secret_value"
+  docker compose exec -u www-data php php decrypt.php "enc:..."
+  ```
+- **ORM и миграции (`Eloquent`):** таблицы `users`, `boards`, `columns`, `cards`, `sessions`. Применение миграций:
+  ```bash
+  make migrate
+  ```
+- **Сессии в БД:** кастомный обработчик `App\Session\DatabaseSessionHandler` сохраняет PHP-сессии в таблице `sessions` в PostgreSQL.
+- **Cron-задачи (`App\Cron\Scheduler`, `app/cron.php`):** очистка просроченных сессий (`cleanup_expired_sessions`) и синхронизация метрик карточек по колонкам (`sync_trello_metrics`). Принудительный запуск:
+  ```bash
+  make cron
+  ```
+
+### REST API
+
+Все API-эндпоинты принимают и возвращают JSON (`Content-Type: application/json`), поддерживают CORS для локального фронтенда (`credentials: include`) и валидируют входные данные через пайплайн `AbstractRequest` → `Validator`. Для маршрутов досок, колонок и карточек требуется авторизованная сессия (`401`) и проверяется принадлежность ресурса текущему пользователю (`403`).
+
+| Группа | Метод и путь | Описание |
+|---|---|---|
+| **Пользователь** | `POST /api/auth/register` | Регистрация (`name`, `email`, `password`, опционально `password_confirmation`) |
+| | `POST /api/auth/login` | Авторизация (`email`, `password`), установка сессии в БД |
+| | `POST /api/auth/logout` | Разлогин и очистка сессии |
+| | `GET /api/auth/me` (`GET /api/user`) | Данные текущего авторизованного пользователя |
+| **Доски** | `GET /api/boards` | Список досок пользователя |
+| | `POST /api/boards` | Создание доски (`title`, `description`, опционально `with_default_columns`) |
+| | `GET /api/boards/{id}` | Доска с колонками и карточками |
+| | `PUT /api/boards/{id}`, `PATCH /api/boards/{id}` | Обновление доски |
+| | `DELETE /api/boards/{id}` | Удаление доски (каскадно с колонками и карточками) |
+| **Колонки** | `GET /api/boards/{boardId}/columns` | Список колонок доски с карточками |
+| | `POST /api/boards/{boardId}/columns` (`POST /api/columns`) | Создание колонки (`title`, опционально `position`) |
+| | `GET /api/columns/{id}` | Получение колонки с карточками |
+| | `PUT /api/columns/{id}`, `PATCH /api/columns/{id}` | Обновление колонки (`title`, `position`) |
+| | `DELETE /api/columns/{id}` | Удаление колонки |
+| **Карточки** | `GET /api/columns/{columnId}/cards` | Список карточек колонки |
+| | `POST /api/columns/{columnId}/cards` (`POST /api/cards`) | Создание карточки (`title`, `description`, `position`, `assignee_id`, `due_date`) |
+| | `GET /api/cards/{id}` | Получение карточки |
+| | `PUT /api/cards/{id}`, `PATCH /api/cards/{id}` | Обновление карточки |
+| | `PATCH /api/cards/{id}/move` (`POST /api/cards/{id}/move`) | Перенос карточки в другую колонку с переиндексацией позиций |
+| | `DELETE /api/cards/{id}` | Удаление карточки |
+
+### Тестирование (PHPUnit)
+
+Набор тестов расположен в `app/tests/`:
+- **Unit (`app/tests/Unit/`):** `CryptoTest`, `ConfigTest`, `ValidatorTest`, `RouterTest`, `SchedulerTest`.
+- **Feature (`app/tests/Feature/`):** `ApiCrudTest` — полный цикл авторизации, CRUD для досок/колонок/карточек, проверка прав доступа (`401`/`403`/`404`/`422`) и `DatabaseSessionHandler` на in-memory SQLite с прогоном реальных миграций.
+
+Запуск:
+```bash
+make composer   # установить зависимости, включая phpunit/phpunit
+make test       # выполнить vendor/bin/phpunit внутри контейнера php
+```
+
+### Фронтенд SPA (`frontend/`)
+
+Single Page Application построено по архитектуре **Feature-Sliced Design (FSD)** на стеке:
+- **Vite**, **React**, **TypeScript**, **React Router**, **Tailwind CSS**
+- **Steiger** (`@feature-sliced/steiger-plugin`), **oxlint**, **Prettier**
+
+Ключевые возможности:
+- `AuthProvider` (`src/entities/user`, `src/app/providers/AuthProvider.tsx`) — восстановление сессии через `GET /api/auth/me`, вход, регистрация, выход.
+- Роутинг (`src/app/router/AppRouter.tsx`) с `ProtectedRoute` и `GuestRoute` (`/login`, `/register`, `/boards`, `/boards/:boardId`).
+- Управление досками, колонками и карточками (создание, переименование, редактирование, удаление, перенос через селектор и drag-and-drop).
+
+Запуск фронтенда:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Фронтенд откроется на `http://localhost:5173`, а Vite автоматически проксирует запросы `/api/*` на бэкенд `http://127.0.0.1:8080`.
+
+Проверка качества кода фронтенда:
+```bash
+cd frontend
+npm run typecheck      # проверка типов TypeScript
+npm run lint           # oxlint
+npm run lint:fsd       # проверка FSD-архитектуры через Steiger
+npm run format:check   # проверка форматирования Prettier
+```

@@ -12,6 +12,10 @@ final class Board extends Model
 {
     protected $table = 'boards';
     protected $fillable = ['title', 'description', 'owner_id'];
+    protected $casts = [
+        'id'       => 'integer',
+        'owner_id' => 'integer',
+    ];
 
     public function owner(): BelongsTo
     {

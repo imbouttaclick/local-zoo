@@ -84,6 +84,13 @@ final class Config
         $target = $value;
     }
 
+    public static function reset(): void
+    {
+        self::$items = [];
+        self::$loaded = false;
+        self::$crypto = null;
+    }
+
     private static function crypto(): Crypto
     {
         if (self::$crypto === null) {

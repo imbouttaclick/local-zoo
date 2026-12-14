@@ -8,7 +8,7 @@ export
 endif
 
 .DEFAULT_GOAL := help
-.PHONY: help init build up down ps logs clean composer sh psql \
+.PHONY: help init build up down ps logs clean composer sh psql migrate cron test \
 	mon-up mon-down mon-ps mon-check mon-reload pg-monitoring \
 	logs-up logs-down \
 	demo-db-down demo-db-up demo-load demo-errors demo-slow
@@ -43,6 +43,9 @@ help:
 	@echo "make composer  — composer install внутри php-контейнера"
 	@echo "make sh        — shell в php-контейнере"
 	@echo "make psql      — консоль psql к postgres"
+	@echo "make migrate   — применить миграции БД"
+	@echo "make cron      — запустить cron-задачи (--force)"
+	@echo "make test      — запустить PHPUnit-тесты"
 	@echo ""
 	@echo "Мониторинг (Prometheus + экспортеры):"
 	@echo "make mon-up    — поднять базу + мониторинг (cAdvisor: COMPOSE_PROFILES=cadvisor make mon-up)"
@@ -107,6 +110,15 @@ sh:
 
 psql:
 	docker compose exec postgres psql -U $(POSTGRES_USER) -d $(POSTGRES_DB)
+
+migrate:
+	docker compose exec -u www-data php php migrate.php
+
+cron:
+	docker compose exec -u www-data php php cron.php --force
+
+test:
+	docker compose exec -u www-data php vendor/bin/phpunit
 
 mon-up:
 	$(COMPOSE_MON) up -d

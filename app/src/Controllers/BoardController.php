@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Controllers;
 
+use App\Http\Responses\AbstractResponse;
 use App\Log;
 use App\Metrics;
 use App\Models\Board;
@@ -14,7 +15,7 @@ use Illuminate\Database\Capsule\Manager as Capsule;
 
 final class BoardController extends AbstractController
 {
-    public function index(): void
+    public function index(): AbstractResponse
     {
         // Демонстрация работы кастомной сессии в PostgreSQL
         $_SESSION['page_views'] = ((int) ($_SESSION['page_views'] ?? 0)) + 1;
@@ -45,7 +46,7 @@ final class BoardController extends AbstractController
             Log::error('Failed to load board', ['exception' => $dbError]);
         }
 
-        $this->render('board', [
+        return $this->view('board', [
             'board'        => $board,
             'columns'      => $columns,
             'dbError'      => $dbError,
@@ -56,7 +57,7 @@ final class BoardController extends AbstractController
         ]);
     }
 
-    public function createCard(): void
+    public function createCard(): AbstractResponse
     {
         $title = trim((string) $this->input('title', ''));
         $description = trim((string) $this->input('description', ''));
@@ -65,7 +66,7 @@ final class BoardController extends AbstractController
         if ($title === '' || mb_strlen($title) > 200 || $columnId <= 0) {
             Metrics::businessError('create_card', 'validation');
             $_SESSION['flash'] = 'Ошибка: укажите название карточки (до 200 символов).';
-            $this->redirect('/');
+            return $this->redirect('/');
         }
 
         $start = microtime(true);
@@ -74,7 +75,7 @@ final class BoardController extends AbstractController
             if ($column === null) {
                 Metrics::businessError('create_card', 'column_not_found');
                 $_SESSION['flash'] = 'Ошибка: колонка не найдена.';
-                $this->redirect('/');
+                return $this->redirect('/');
             }
 
             Card::create([
@@ -95,10 +96,10 @@ final class BoardController extends AbstractController
             $_SESSION['flash'] = 'Ошибка БД при создании карточки.';
         }
 
-        $this->redirect('/');
+        return $this->redirect('/');
     }
 
-    public function moveCard(): void
+    public function moveCard(): AbstractResponse
     {
         $cardId = (int) $this->input('card_id', 0);
         $targetColumnId = (int) $this->input('target_column_id', 0);
@@ -111,7 +112,7 @@ final class BoardController extends AbstractController
             if ($card === null || $targetColumn === null) {
                 Metrics::businessError('move_card', 'not_found');
                 $_SESSION['flash'] = 'Карточка или колонка не найдена.';
-                $this->redirect('/');
+                return $this->redirect('/');
             }
 
             $card->column_id = $targetColumn->id;
@@ -125,7 +126,7 @@ final class BoardController extends AbstractController
             Log::error('Failed to move card', ['exception' => $e->getMessage()]);
         }
 
-        $this->redirect('/');
+        return $this->redirect('/');
     }
 
     private function ensureDefaultBoard(): Board

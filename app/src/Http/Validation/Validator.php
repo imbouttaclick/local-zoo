@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Validation;
 
+use DateTimeImmutable;
+
 final class Validator
 {
     /**
      * @param array<string, mixed> $data
-     * @param array<string, string> $rules Пример: ['email' => 'required|email|max:150', 'password' => 'required|min:6']
+     * @param array<string, string> $rules Пример: ['email' => 'required|email|max:150', 'position' => 'int|gte:0']
      * @return array<string, mixed> Очищенные данные
      */
     public static function validate(array $data, array $rules): array
@@ -17,11 +19,21 @@ final class Validator
         $validated = [];
 
         foreach ($rules as $field => $ruleString) {
-            $rawValue = $data[$field] ?? null;
+            $present = array_key_exists($field, $data);
+            $rawValue = $present ? $data[$field] : null;
             $value = is_string($rawValue) ? trim($rawValue) : $rawValue;
-            $ruleList = explode('|', $ruleString);
+            $ruleList = array_filter(explode('|', $ruleString), static fn (string $r): bool => $r !== '');
+            $isNullable = in_array('nullable', $ruleList, true);
+
+            if ($isNullable && $value === '') {
+                $value = null;
+            }
 
             foreach ($ruleList as $rule) {
+                if ($rule === 'nullable') {
+                    continue;
+                }
+
                 if ($rule === 'required' && ($value === null || $value === '')) {
                     $errors[$field] = "Поле «{$field}» обязательно для заполнения.";
                     break;
@@ -31,7 +43,12 @@ final class Validator
                     continue;
                 }
 
-                if ($rule === 'email' && filter_var($value, FILTER_VALIDATE_EMAIL) === false) {
+                if ($rule === 'string' && !is_string($value)) {
+                    $errors[$field] = "Поле «{$field}» должно быть строкой.";
+                    break;
+                }
+
+                if ($rule === 'email' && (!is_string($value) || filter_var($value, FILTER_VALIDATE_EMAIL) === false)) {
                     $errors[$field] = "Поле «{$field}» должно быть корректным email.";
                     break;
                 }
@@ -39,6 +56,14 @@ final class Validator
                 if ($rule === 'int' && filter_var($value, FILTER_VALIDATE_INT) === false) {
                     $errors[$field] = "Поле «{$field}» должно быть целым числом.";
                     break;
+                }
+
+                if (str_starts_with($rule, 'gte:')) {
+                    $bound = (int) substr($rule, 4);
+                    if (!is_numeric($value) || (int) $value < $bound) {
+                        $errors[$field] = "Поле «{$field}» должно быть не меньше {$bound}.";
+                        break;
+                    }
                 }
 
                 if (str_starts_with($rule, 'min:')) {
@@ -57,6 +82,13 @@ final class Validator
                     }
                 }
 
+                if ($rule === 'date') {
+                    if (!is_string($value) || self::parseDate($value) === null) {
+                        $errors[$field] = "Поле «{$field}» должно быть корректной датой (ISO 8601 или YYYY-MM-DD).";
+                        break;
+                    }
+                }
+
                 if ($rule === 'confirmed') {
                     $confirmValue = trim((string) ($data[$field . '_confirmation'] ?? ''));
                     if ((string) $value !== $confirmValue) {
@@ -67,7 +99,11 @@ final class Validator
             }
 
             if (!isset($errors[$field])) {
-                $validated[$field] = $value;
+                if ($value !== null && in_array('int', $ruleList, true)) {
+                    $validated[$field] = (int) $value;
+                } else {
+                    $validated[$field] = $value;
+                }
             }
         }
 
@@ -76,5 +112,14 @@ final class Validator
         }
 
         return $validated;
+    }
+
+    private static function parseDate(string $value): ?DateTimeImmutable
+    {
+        try {
+            return new DateTimeImmutable($value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }

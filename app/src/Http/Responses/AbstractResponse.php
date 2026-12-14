@@ -20,6 +20,24 @@ abstract class AbstractResponse
 
     abstract public function send(): void;
 
+    public function getStatusCode(): int
+    {
+        return $this->statusCode;
+    }
+
+    /** @return array<string, string> */
+    public function getHeaders(): array
+    {
+        return $this->headers;
+    }
+
+    public function withHeader(string $name, string $value): static
+    {
+        $clone = clone $this;
+        $clone->headers[$name] = $value;
+        return $clone;
+    }
+
     protected function sendHeaders(): void
     {
         http_response_code($this->statusCode);

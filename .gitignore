@@ -1,3 +1,6 @@
 .env
 app/logs/
 app/vendor/
+app/.phpunit.cache/
+frontend/node_modules/
+frontend/dist/

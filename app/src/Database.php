@@ -22,11 +22,11 @@ final class Database
             return self::$capsule;
         }
 
-        $host = getenv('DB_HOST') ?: 'postgres';
-        $port = getenv('DB_PORT') ?: '5432';
-        $name = getenv('DB_NAME') ?: 'app';
-        $user = getenv('DB_USER') ?: 'app';
-        $password = getenv('DB_PASSWORD') ?: '';
+        $host = (string) Config::get('db.host', getenv('DB_HOST') ?: 'postgres');
+        $port = (string) Config::get('db.port', getenv('DB_PORT') ?: '5432');
+        $name = (string) Config::get('db.database', getenv('DB_NAME') ?: 'app');
+        $user = (string) Config::get('db.username', getenv('DB_USER') ?: 'app');
+        $password = (string) Config::get('db.password', getenv('DB_PASSWORD') ?: '');
 
         $config = [
             'driver'   => 'pgsql',
@@ -77,5 +77,10 @@ final class Database
         $migrator = new Migrator($repository, $resolver, new Filesystem());
 
         return $migrator->run([$migrationsPath]);
+    }
+
+    public static function reset(): void
+    {
+        self::$capsule = null;
     }
 }
