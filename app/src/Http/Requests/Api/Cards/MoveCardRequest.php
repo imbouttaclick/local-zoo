@@ -22,7 +22,14 @@ final class MoveCardRequest extends AbstractRequest
     protected function authorize(): void
     {
         $this->user = $this->requireAuth();
-        $cardId = $this->intParam('id');
+        $cardId = $this->param('id') !== null
+            ? $this->intParam('id')
+            : (int) $this->get('card_id', 0);
+
+        if ($cardId <= 0) {
+            Metrics::businessError('move_card', 'not_found');
+            throw HttpException::notFound('Карточка не найдена.');
+        }
 
         $card = Card::with('column.board')->find($cardId);
         if ($card === null) {

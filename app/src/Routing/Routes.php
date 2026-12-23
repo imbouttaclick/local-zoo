@@ -16,10 +16,20 @@ final class Routes
     public static function register(Router $router): Router
     {
         return $router
-            // --- HTML MVC views (legacy / server-rendered fallback) ---
+            // --- HTML MVC views ---
             ->get('/', [BoardController::class, 'index'])
+            ->get('/boards/{id}', [BoardController::class, 'index'])
+            ->post('/boards/create', [BoardController::class, 'createBoard'])
+            ->post('/boards/{id}/update', [BoardController::class, 'updateBoard'])
+            ->post('/boards/{id}/delete', [BoardController::class, 'deleteBoard'])
+            ->post('/columns/create', [BoardController::class, 'createColumn'])
+            ->post('/columns/{id}/update', [BoardController::class, 'updateColumn'])
+            ->post('/columns/{id}/delete', [BoardController::class, 'deleteColumn'])
             ->post('/cards/create', [BoardController::class, 'createCard'])
+            ->post('/cards/{id}/update', [BoardController::class, 'updateCard'])
             ->post('/cards/move', [BoardController::class, 'moveCard'])
+            ->post('/cards/{id}/move', [BoardController::class, 'moveCard'])
+            ->post('/cards/{id}/delete', [BoardController::class, 'deleteCard'])
             ->get('/login', [FrontendController::class, 'showLogin'])
             ->post('/login', [FrontendController::class, 'login'])
             ->get('/register', [FrontendController::class, 'showRegister'])

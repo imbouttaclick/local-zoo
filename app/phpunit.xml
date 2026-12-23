@@ -14,8 +14,8 @@
     </testsuites>
 
     <php>
-        <env name="APP_ENV" value="local"/>
-        <env name="APP_KEY" value="your-secret-32-char-encryption-key"/>
+        <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="phpunit-test-only-encryption-key-0000"/>
         <env name="APP_METRICS_ENABLED" value="0"/>
     </php>
 </phpunit>

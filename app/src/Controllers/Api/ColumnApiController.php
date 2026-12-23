@@ -7,6 +7,7 @@ namespace App\Controllers\Api;
 use App\Controllers\AbstractController;
 use App\Http\Exceptions\HttpException;
 use App\Http\Requests\Api\Columns\CreateColumnRequest;
+use App\Http\Requests\Api\Columns\DeleteColumnRequest;
 use App\Http\Requests\Api\Columns\UpdateColumnRequest;
 use App\Http\Responses\AbstractResponse;
 use App\Http\Responses\JsonResponse;
@@ -78,17 +79,13 @@ final class ColumnApiController extends AbstractController
         return (new UpdateColumnRequest($data, $params))->execute();
     }
 
-    /** @param array<string, string> $params */
-    public function destroy(array $params): JsonResponse
+    /**
+     * @param array<string, string> $params
+     * @param array<string, mixed>|null $data
+     */
+    public function destroy(array $params, ?array $data = null): AbstractResponse
     {
-        $user = $this->requireAuth();
-        $column = $this->findOwnedColumn($params['id'] ?? '', (int) $user->id);
-
-        $start = microtime(true);
-        $column->delete();
-        Metrics::observeDbQuery('delete', microtime(true) - $start);
-
-        return $this->apiSuccess(null, 200, 'Колонка удалена.');
+        return (new DeleteColumnRequest($data, $params))->execute();
     }
 
     private function findOwnedColumn(string $rawId, int $userId): BoardColumn

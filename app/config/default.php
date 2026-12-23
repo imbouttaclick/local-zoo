@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 return [
     'app' => [
-        'name' => 'Trello Clone App',
+        'name'  => 'Trello Clone App',
+        'debug' => false,
     ],
     'db' => [
         'host'     => getenv('DB_HOST') ?: 'postgres',
@@ -12,5 +13,9 @@ return [
         'database' => getenv('DB_NAME') ?: 'app',
         'username' => getenv('DB_USER') ?: 'app',
         'password' => getenv('DB_PASSWORD') ?: '',
+    ],
+    'session' => [
+        'lifetime'     => (int) (getenv('SESSION_LIFETIME') ?: 3600),
+        'lock_timeout' => (int) (getenv('SESSION_LOCK_TIMEOUT') ?: 5),
     ],
 ];

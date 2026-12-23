@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/vendor/autoload.php';
 
+use App\Config;
 use App\Cron\Scheduler;
 use App\Database;
 use App\Metrics;
@@ -17,8 +18,10 @@ $scheduler = new Scheduler();
 
 // Задача 1: Очистка устаревших сессий в БД (раз в 5 минут)
 $scheduler->everySeconds('cleanup_expired_sessions', 300, function (): array {
-    $handler = new DatabaseSessionHandler(3600);
-    $deleted = $handler->gc(3600);
+    $lifetime = (int) Config::get('session.lifetime', 3600);
+    $lockTimeout = (int) Config::get('session.lock_timeout', 5);
+    $handler = new DatabaseSessionHandler($lifetime, $lockTimeout);
+    $deleted = $handler->gc($lifetime);
     return ['deleted_sessions' => $deleted];
 });
 

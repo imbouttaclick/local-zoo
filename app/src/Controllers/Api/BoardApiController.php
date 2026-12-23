@@ -7,6 +7,7 @@ namespace App\Controllers\Api;
 use App\Controllers\AbstractController;
 use App\Http\Exceptions\HttpException;
 use App\Http\Requests\Api\Boards\CreateBoardRequest;
+use App\Http\Requests\Api\Boards\DeleteBoardRequest;
 use App\Http\Requests\Api\Boards\UpdateBoardRequest;
 use App\Http\Responses\AbstractResponse;
 use App\Http\Responses\JsonResponse;
@@ -66,17 +67,13 @@ final class BoardApiController extends AbstractController
         return (new UpdateBoardRequest($data, $params))->execute();
     }
 
-    /** @param array<string, string> $params */
-    public function destroy(array $params): JsonResponse
+    /**
+     * @param array<string, string> $params
+     * @param array<string, mixed>|null $data
+     */
+    public function destroy(array $params, ?array $data = null): AbstractResponse
     {
-        $user = $this->requireAuth();
-        $board = $this->findOwnedBoard($params['id'] ?? '', (int) $user->id);
-
-        $start = microtime(true);
-        $board->delete();
-        Metrics::observeDbQuery('delete', microtime(true) - $start);
-
-        return $this->apiSuccess(null, 200, 'Доска удалена.');
+        return (new DeleteBoardRequest($data, $params))->execute();
     }
 
     private function findOwnedBoard(string $rawId, int $userId): Board

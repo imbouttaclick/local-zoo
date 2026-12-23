@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
+use App\Config;
 use App\Database;
 use App\Log;
 use App\Routing\Router;
@@ -32,10 +33,13 @@ register_shutdown_function(function () use ($rawRequestBody): void {
 });
 
 Database::boot();
-session_set_save_handler(new DatabaseSessionHandler(3600), true);
+
+$sessionLifetime = (int) Config::get('session.lifetime', 3600);
+$sessionLockTimeout = (int) Config::get('session.lock_timeout', 5);
+session_set_save_handler(new DatabaseSessionHandler($sessionLifetime, $sessionLockTimeout), true);
 if (session_status() === PHP_SESSION_NONE) {
     session_set_cookie_params([
-        'lifetime' => 3600,
+        'lifetime' => $sessionLifetime,
         'path'     => '/',
         'httponly' => true,
         'samesite' => 'Lax',

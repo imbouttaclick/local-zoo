@@ -475,16 +475,17 @@ docker/graylog/ — init-скрипт настройки Graylog через API
 ## Веб-приложение «Trello» (Бэкенд API, тесты и Фронтенд SPA)
 
 ### Конфигурация, БД, сессии и cron
-- **Шифрованные конфиги (`App\Config`, `App\Crypto`):** чувствительные параметры (в том числе `db.password` и `app.api_secret` в `app/config/local.php` и `app/config/prod.php`) хранятся в формате `enc:<base64(iv + ciphertext)>` (AES-256-CBC по ключу `APP_KEY` из `.env`) и прозрачно расшифровываются при чтении. Утилиты шифрования/дешифрования:
+- **Шифрованные конфиги (`App\Config`, `App\Crypto`):** чувствительные параметры (в том числе `db.password` и `app.api_secret` в `app/config/local.php`) шифруются по алгоритму **AES-256-GCM** (`enc:gcm:<base64(iv + tag + ciphertext)>`, с обратной совместимостью для `enc:` CBC) по ключу `APP_KEY` из `.env` (минимум 16 символов; для `prod.php` используются отдельные prod-переменные/ключ). Утилиты генерации ключа и шифрования/дешифрования:
   ```bash
+  docker compose exec -u www-data php php encrypt.php --generate-key
   docker compose exec -u www-data php php encrypt.php "secret_value"
-  docker compose exec -u www-data php php decrypt.php "enc:..."
+  docker compose exec -u www-data php php decrypt.php "enc:gcm:..."
   ```
 - **ORM и миграции (`Eloquent`):** таблицы `users`, `boards`, `columns`, `cards`, `sessions`. Применение миграций:
   ```bash
   make migrate
   ```
-- **Сессии в БД:** кастомный обработчик `App\Session\DatabaseSessionHandler` сохраняет PHP-сессии в таблице `sessions` в PostgreSQL.
+- **Сессии в БД с блокировками и GC:** кастомный обработчик `App\Session\DatabaseSessionHandler` (`SessionHandlerInterface` + `SessionUpdateTimestampHandlerInterface`) сохраняет PHP-сессии в таблице `sessions` в PostgreSQL, использует эксклюзивные блокировки (`pg_advisory_lock` с таймаутом на PostgreSQL и `flock` fallback для SQLite в тестах), защиту от фиксации сессий (`validateId`, `session.use_strict_mode = 1`) и автоматический GC (`session.gc_probability = 1`, `session.gc_divisor = 100` в `docker/php/php.ini` + cron-очистка).
 - **Cron-задачи (`App\Cron\Scheduler`, `app/cron.php`):** очистка просроченных сессий (`cleanup_expired_sessions`) и синхронизация метрик карточек по колонкам (`sync_trello_metrics`). Принудительный запуск:
   ```bash
   make cron
@@ -521,7 +522,13 @@ docker/graylog/ — init-скрипт настройки Graylog через API
 
 Набор тестов расположен в `app/tests/`:
 - **Unit (`app/tests/Unit/`):** `CryptoTest`, `ConfigTest`, `ValidatorTest`, `RouterTest`, `SchedulerTest`.
-- **Feature (`app/tests/Feature/`):** `ApiCrudTest` — полный цикл авторизации, CRUD для досок/колонок/карточек, проверка прав доступа (`401`/`403`/`404`/`422`) и `DatabaseSessionHandler` на in-memory SQLite с прогоном реальных миграций.
+- **Feature (`app/tests/Feature/`):** модульные тесты на базе `FeatureTestCase` (in-memory SQLite + реальные миграции) с использованием PHPUnit `#[DataProvider]`:
+  - `AuthApiTest` — регистрация, валидация, дубликаты, логин, `me`, разлогин;
+  - `BoardApiTest` — CRUD досок, права доступа (`401`/`403`/`404`/`422`), каскадное удаление;
+  - `ColumnApiTest` — CRUD колонок (вложенный и плоский маршруты), валидация, права доступа;
+  - `CardApiTest` — CRUD карточек, сценарии переноса и переиндексации позиций;
+  - `BoardWebControllerTest` — веб-CRUD через `BoardController` и общие `AbstractRequest`-обработчики;
+  - `DatabaseSessionHandlerTest` — `read`/`write`, TTL, `validateId`, `updateTimestamp`, `gc` и эксклюзивные блокировки.
 
 Запуск:
 ```bash

@@ -7,6 +7,7 @@ namespace App\Controllers\Api;
 use App\Controllers\AbstractController;
 use App\Http\Exceptions\HttpException;
 use App\Http\Requests\Api\Cards\CreateCardRequest;
+use App\Http\Requests\Api\Cards\DeleteCardRequest;
 use App\Http\Requests\Api\Cards\MoveCardRequest;
 use App\Http\Requests\Api\Cards\UpdateCardRequest;
 use App\Http\Responses\AbstractResponse;
@@ -86,18 +87,13 @@ final class CardApiController extends AbstractController
         return (new MoveCardRequest($data, $params))->execute();
     }
 
-    /** @param array<string, string> $params */
-    public function destroy(array $params): JsonResponse
+    /**
+     * @param array<string, string> $params
+     * @param array<string, mixed>|null $data
+     */
+    public function destroy(array $params, ?array $data = null): AbstractResponse
     {
-        $user = $this->requireAuth();
-        $card = $this->findOwnedCard($params['id'] ?? '', (int) $user->id);
-        $card->unsetRelation('column');
-
-        $start = microtime(true);
-        $card->delete();
-        Metrics::observeDbQuery('delete', microtime(true) - $start);
-
-        return $this->apiSuccess(null, 200, 'Карточка удалена.');
+        return (new DeleteCardRequest($data, $params))->execute();
     }
 
     private function findOwnedCard(string $rawId, int $userId): Card
